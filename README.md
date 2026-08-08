@@ -52,7 +52,7 @@ QueryGuard does not connect to a production database and never executes the gene
 | `qwen3.5:4b` | 3.4 GB | Default balanced option |
 | `gemma4:e2b` | 7.2 GB | Larger local model |
 | `nemotron-3-nano:4b` | 2.8 GB | Compact reasoning model |
-| `qwen3.5:2b` | 2.7 GB | Legacy low-memory option |
+| `qwen3.5:2b` | 2.7 GB | New compact Qwen 3.5 option for low-memory systems |
 
 Models are downloaded separately. Installing one model does not download or replace the others.
 
@@ -211,7 +211,7 @@ QueryGuard не подключается к рабочей базе данных
 | `qwen3.5:4b` | 3,4 ГБ | Сбалансированный вариант по умолчанию |
 | `gemma4:e2b` | 7,2 ГБ | Более крупная локальная модель |
 | `nemotron-3-nano:4b` | 2,8 ГБ | Компактная модель с рассуждением |
-| `qwen3.5:2b` | 2,7 ГБ | Прежний вариант для компьютеров с малым объёмом памяти |
+| `qwen3.5:2b` | 2,7 ГБ | Новая компактная модель Qwen 3.5 для компьютеров с малым объёмом памяти |
 
 Модели загружаются независимо. Установка одной модели не приводит к загрузке или замене остальных.
 
