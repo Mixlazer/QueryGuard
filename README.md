@@ -21,13 +21,14 @@ QueryGuard does not connect to a production database and never executes the gene
 ## Features
 
 - Native WinUI 3 interface with Mica, Fluent controls, Windows theme support, DPI scaling, and subtle transitions.
+- In-app Russian/English language switch; model explanations follow the selected language.
 - Local generation through the Ollama HTTP API.
 - Model selector with independent availability checks and downloads.
 - Explicit prompt contracts for every supported SQL dialect.
 - Structured JSON output with deterministic generation settings.
 - AST parsing in the selected dialect.
 - DDL-aware checks for tables, aliases, and qualified columns.
-- Read-only mode that accepts only one `SELECT` statement or a CTE ending in `SELECT`.
+- Read-only mode that accepts one `SELECT`/CTE and additionally blocks `SELECT INTO`, nested write operations, and known file, network, or external-source functions.
 - Detection of common cross-dialect constructs such as `TOP`, `LIMIT`, `ILIKE`, PostgreSQL casts, and incompatible date functions.
 - One automatic repair attempt: validator errors are returned to the model, and the corrected result is validated again.
 - Copying remains disabled while blocking errors exist.
@@ -88,10 +89,10 @@ The checks reduce syntax and schema hallucinations but cannot prove that a query
 
 ### Installer
 
-Build or download `QueryGuard-Setup-0.3.0.exe` and run it normally. The installer:
+Build or download `QueryGuard-Setup-0.3.1.exe` and run it normally. The installer:
 
 1. installs QueryGuard for the current user;
-2. installs Ollama through its official Windows installer when Ollama is absent;
+2. downloads the official Ollama Windows installer when Ollama is absent, verifies its Authenticode publisher, and only then runs it;
 3. downloads `qwen3.5:4b` unless setup is started with `/SKIPMODEL=1`.
 
 If Ollama is already installed, QueryGuard uses the existing local service. Missing models can be downloaded from the model selector.
@@ -123,7 +124,7 @@ The complete build script runs the validator checks, publishes a self-contained 
 Outputs:
 
 - `dist\QueryGuard\QueryGuard.exe` — self-contained application;
-- `installer-output\QueryGuard-Setup-0.3.0.exe` — installer.
+- `installer-output\QueryGuard-Setup-0.3.1.exe` — installer.
 
 Run only the lightweight validation checks:
 
@@ -138,6 +139,7 @@ QueryGuard.WinUI/       WinUI 3 application, Ollama client, prompts, validator
 QueryGuard.Checks/      Small executable regression check suite
 installer.iss           Inno Setup definition
 install-model.ps1       Ollama model bootstrap used by the installer
+install-ollama.ps1      Verified Ollama installer bootstrap
 build.ps1               Test, publish, and installer build
 AUDIT.md                Current implementation audit
 ```
@@ -147,7 +149,9 @@ AUDIT.md                Current implementation audit
 - Ollama requests are sent only to `127.0.0.1:11434`.
 - QueryGuard never opens a database connection and never executes SQL.
 - DDL and task text are explicitly marked as untrusted data in the model prompt to reduce prompt-injection risk.
-- Read-only mode is enabled by default.
+- Ollama responses and generated SQL have explicit size limits; malformed status responses fail safely.
+- Read-only mode is enabled by default and rejects known `SELECT`-form side effects and external data-access functions.
+- The bundled installer never pipes a remote script into PowerShell; it verifies the downloaded Ollama installer's Authenticode signature.
 - Generated SQL remains untrusted input even after validation; human review is required for high-impact use cases.
 
 ## Roadmap
@@ -180,13 +184,14 @@ QueryGuard не подключается к рабочей базе данных
 ### Возможности
 
 - Нативный интерфейс WinUI 3 с Mica, Fluent-компонентами, поддержкой системной темы Windows, масштабирования DPI и ненавязчивыми анимациями.
+- Переключение русского и английского языков внутри приложения; объяснение модели формируется на выбранном языке.
 - Локальная генерация через HTTP API Ollama.
 - Выбор модели с отдельной проверкой доступности и загрузкой только выбранной модели.
 - Самостоятельный промпт-контракт для каждого поддерживаемого диалекта SQL.
 - Структурированный JSON-ответ и детерминированные параметры генерации.
 - Построение AST в синтаксисе выбранной СУБД.
 - Сверка таблиц, псевдонимов и квалифицированных имён столбцов с DDL-схемой.
-- Безопасный режим, допускающий ровно один `SELECT` либо CTE, завершающийся оператором `SELECT`.
+- Безопасный режим, допускающий один `SELECT`/CTE и дополнительно блокирующий `SELECT INTO`, вложенные изменения, файловые, сетевые и внешние источники данных.
 - Обнаружение смешанного синтаксиса: например, `TOP`, `LIMIT`, `ILIKE`, PostgreSQL-приведения типов и несовместимые функции дат.
 - Одна автоматическая попытка исправления: найденные ошибки передаются модели, после чего исправленный запрос проверяется заново.
 - Копирование остаётся недоступным, пока существуют блокирующие ошибки.
@@ -247,10 +252,10 @@ AST-парсер выбранного диалекта
 
 #### Установщик
 
-Соберите или загрузите `QueryGuard-Setup-0.3.0.exe` и запустите его обычным способом. Установщик:
+Соберите или загрузите `QueryGuard-Setup-0.3.1.exe` и запустите его обычным способом. Установщик:
 
 1. устанавливает QueryGuard для текущего пользователя;
-2. при отсутствии Ollama запускает её официальный установщик для Windows;
+2. при отсутствии Ollama загружает официальный установщик для Windows, проверяет издателя Authenticode и лишь затем запускает его;
 3. загружает `qwen3.5:4b`, если установка не запущена с параметром `/SKIPMODEL=1`.
 
 Если Ollama уже установлена, QueryGuard использует существующую локальную службу. Недостающую модель можно загрузить непосредственно из списка моделей.
@@ -282,7 +287,7 @@ dotnet run --project .\QueryGuard.WinUI\QueryGuard.WinUI.csproj -p:Platform=x64
 Результаты:
 
 - `dist\QueryGuard\QueryGuard.exe` — автономное приложение;
-- `installer-output\QueryGuard-Setup-0.3.0.exe` — установщик.
+- `installer-output\QueryGuard-Setup-0.3.1.exe` — установщик.
 
 Запуск только лёгких регрессионных проверок:
 
@@ -297,6 +302,7 @@ QueryGuard.WinUI/       приложение WinUI 3, клиент Ollama, пр�
 QueryGuard.Checks/      компактный исполняемый набор регрессионных проверок
 installer.iss           сценарий Inno Setup
 install-model.ps1       подготовка модели Ollama при установке
+install-ollama.ps1      загрузка и проверка установщика Ollama
 build.ps1               проверки, публикация и сборка установщика
 AUDIT.md                актуальный аудит реализации
 ```
@@ -306,7 +312,9 @@ AUDIT.md                актуальный аудит реализации
 - Запросы к Ollama направляются только на `127.0.0.1:11434`.
 - QueryGuard не открывает подключений к базам данных и не исполняет SQL.
 - DDL и текст задачи явно помечаются в промпте как недоверенные данные, что снижает риск внедрения инструкций.
-- Режим «только чтение» включён по умолчанию.
+- Размер ответа Ollama и создаваемого SQL ограничен; повреждённый статус Ollama обрабатывается безопасно.
+- Режим «только чтение» включён по умолчанию и блокирует известные побочные эффекты в форме `SELECT`, а также внешние источники данных.
+- Установщик не передаёт сетевой скрипт напрямую в PowerShell: загруженный установщик Ollama проверяется по подписи Authenticode.
 - Даже после валидации сгенерированный SQL остаётся недоверенным вводом; в сценариях с серьёзными последствиями необходима проверка специалистом.
 
 ### Дальнейшее развитие

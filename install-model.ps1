@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
-$ollama = (Get-Command ollama.exe -ErrorAction SilentlyContinue).Source
-if (-not $ollama) { $ollama = Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama.exe' }
+$ollama = Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama.exe'
+if (-not (Test-Path $ollama)) { $ollama = (Get-Command ollama.exe -ErrorAction SilentlyContinue).Source }
 if (-not (Test-Path $ollama)) { throw 'Ollama не найдена после установки.' }
 
 try { Invoke-RestMethod 'http://127.0.0.1:11434/api/tags' -TimeoutSec 2 | Out-Null }

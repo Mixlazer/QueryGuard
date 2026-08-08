@@ -62,15 +62,18 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <StackPanel Spacing="4">
-                        <TextBlock Text="Текст → проверенный SQL" FontSize="34" FontWeight="SemiBold" />
-                        <TextBlock Text="Локальные модели, строгий диалект и проверка по вашей DDL-схеме" FontSize="15" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock x:Name="HeroTitle" Text="Текст → проверенный SQL" FontSize="34" FontWeight="SemiBold" />
+                        <TextBlock x:Name="HeroSubtitle" Text="Локальные модели, строгий диалект и проверка по вашей DDL-схеме" FontSize="15" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
-                    <Border Grid.Column="1" Padding="12,7" CornerRadius="16" Background="{ThemeResource AccentFillColorSecondaryBrush}" VerticalAlignment="Center">
-                        <StackPanel Orientation="Horizontal" Spacing="7">
-                            <FontIcon Glyph="&#xE8D7;" FontSize="14" />
-                            <TextBlock Text="Данные остаются на компьютере" FontSize="12" FontWeight="SemiBold" />
-                        </StackPanel>
-                    </Border>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <ComboBox x:Name="LanguageBox" Width="126" SelectionChanged="LanguageBox_SelectionChanged" />
+                        <Border Padding="12,7" CornerRadius="16" Background="{ThemeResource AccentFillColorSecondaryBrush}">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <FontIcon Glyph="&#xE8D7;" FontSize="14" />
+                                <TextBlock x:Name="LocalDataText" Text="Данные остаются на компьютере" FontSize="12" FontWeight="SemiBold" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
                 </Grid>
 
                 <InfoBar x:Name="ModelInfoBar" Grid.Row="1" IsOpen="False" Margin="0,0,0,16" IsClosable="False">
@@ -88,8 +91,8 @@
                     <Border Grid.Column="0" Style="{StaticResource CardStyle}">
                         <StackPanel Spacing="10">
                             <StackPanel>
-                                <TextBlock Text="Контекст запроса" FontSize="22" FontWeight="SemiBold" />
-                                <TextBlock Text="Оставьте в DDL только связанные таблицы — это повышает точность." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,3,0,0" />
+                                <TextBlock x:Name="ContextTitle" Text="Контекст запроса" FontSize="22" FontWeight="SemiBold" />
+                                <TextBlock x:Name="ContextHint" Text="Оставьте в DDL только связанные таблицы — это повышает точность." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,3,0,0" />
                             </StackPanel>
 
                             <Grid ColumnSpacing="12">
@@ -101,16 +104,16 @@
                                 <ComboBox x:Name="ModelBox" Grid.Column="1" Header="Модель Ollama" HorizontalAlignment="Stretch" SelectionChanged="ModelBox_SelectionChanged" />
                             </Grid>
 
-                            <ToggleSwitch x:Name="ReadOnlyToggle" Header="Безопасность" OnContent="Только SELECT" OffContent="Разрешить изменение данных" IsOn="True" />
+                            <ToggleSwitch x:Name="ReadOnlyToggle" Header="Безопасность" OnContent="Только SELECT" OffContent="Разрешить изменение данных" IsOn="True" Toggled="ReadOnlyToggle_Toggled" />
 
-                            <TextBlock Text="Схема базы данных (DDL)" Style="{StaticResource SectionTitle}" />
+                            <TextBlock x:Name="DdlTitle" Text="Схема базы данных (DDL)" Style="{StaticResource SectionTitle}" />
                             <TextBox x:Name="DdlBox" Height="220" AcceptsReturn="True" TextWrapping="NoWrap"
                                      FontFamily="Cascadia Mono, Consolas" FontSize="13" ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                                     ScrollViewer.VerticalScrollBarVisibility="Auto" PlaceholderText="CREATE TABLE ..." />
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto" PlaceholderText="CREATE TABLE ..." TextChanged="TextInput_Changed" />
 
-                            <TextBlock Text="Что нужно получить?" Style="{StaticResource SectionTitle}" />
+                            <TextBlock x:Name="QuestionTitle" Text="Что нужно получить?" Style="{StaticResource SectionTitle}" />
                             <TextBox x:Name="QuestionBox" Height="104" AcceptsReturn="True" TextWrapping="Wrap"
-                                     PlaceholderText="Например: 10 клиентов с наибольшей суммой заказов за последний месяц" />
+                                     PlaceholderText="Например: 10 клиентов с наибольшей суммой заказов за последний месяц" TextChanged="TextInput_Changed" />
 
                             <Button x:Name="GenerateButton" Height="48" HorizontalAlignment="Stretch" Style="{ThemeResource AccentButtonStyle}"
                                     Click="Generate_Click">
@@ -131,15 +134,15 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel>
-                                    <TextBlock Text="Результат" FontSize="22" FontWeight="SemiBold" />
-                                    <TextBlock Text="SQL доступен для копирования только после проверок." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,3,0,0" />
+                                    <TextBlock x:Name="ResultTitle" Text="Результат" FontSize="22" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="ResultHint" Text="SQL доступен для копирования только после проверок." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,3,0,0" />
                                 </StackPanel>
                                 <Border Grid.Column="1" Padding="12,7" CornerRadius="14" Background="{ThemeResource ControlAltFillColorSecondaryBrush}" VerticalAlignment="Center">
                                     <TextBlock x:Name="ScoreText" Text="Ожидание" FontSize="13" FontWeight="SemiBold" />
                                 </Border>
                             </Grid>
 
-                            <TextBlock Text="Проверенный SQL" Style="{StaticResource SectionTitle}" />
+                            <TextBlock x:Name="SqlTitle" Text="Проверенный SQL" Style="{StaticResource SectionTitle}" />
                             <TextBox x:Name="SqlBox" Height="220" AcceptsReturn="True" TextWrapping="NoWrap" IsReadOnly="True"
                                      FontFamily="Cascadia Mono, Consolas" FontSize="13" ScrollViewer.HorizontalScrollBarVisibility="Auto"
                                      ScrollViewer.VerticalScrollBarVisibility="Auto" PlaceholderText="Здесь появится SQL после генерации и проверки" />
@@ -151,7 +154,7 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="Контроль качества" Style="{StaticResource SectionTitle}" />
+                                <TextBlock x:Name="QualityTitle" Text="Контроль качества" Style="{StaticResource SectionTitle}" />
                                 <TextBlock Grid.Column="1" Text="AST · DDL · DIALECT" FontSize="11" FontWeight="SemiBold"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
                             </Grid>
@@ -159,7 +162,7 @@
                                 <TextBlock x:Name="FindingsText" Text="Ошибки и предупреждения появятся здесь." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </Border>
 
-                            <TextBlock Text="Как построен запрос" Style="{StaticResource SectionTitle}" />
+                            <TextBlock x:Name="ExplanationTitle" Text="Как построен запрос" Style="{StaticResource SectionTitle}" />
                             <Border MinHeight="76" Padding="14" CornerRadius="10" Background="{ThemeResource ControlAltFillColorSecondaryBrush}">
                                 <TextBlock x:Name="ExplanationText" Text="Краткое объяснение модели появится здесь." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </Border>
