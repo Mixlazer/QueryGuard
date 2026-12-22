@@ -1,5 +1,5 @@
 #define AppName "QueryGuard"
-#define AppVersion "0.3.1"
+#define AppVersion "0.3.2"
 #define AppPublisher "QueryGuard"
 #define AppExeName "QueryGuard.exe"
 
@@ -19,7 +19,9 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\{#AppExeName}
+#if FileExists("icon.ico")
 SetupIconFile=icon.ico
+#endif
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"

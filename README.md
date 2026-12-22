@@ -27,7 +27,8 @@ QueryGuard does not connect to a production database and never executes the gene
 - Explicit prompt contracts for every supported SQL dialect.
 - Structured JSON output with deterministic generation settings.
 - AST parsing in the selected dialect.
-- DDL-aware checks for tables, aliases, and qualified columns.
+- Table and column checks within each SELECT, including aliases, subqueries, CTEs and ambiguous names.
+- Cancel generation or a model download without closing the window. Changing the model or editing the input clears stale SQL.
 - Read-only mode that accepts one `SELECT`/CTE and additionally blocks `SELECT INTO`, nested write operations, and known file, network, or external-source functions.
 - Detection of common cross-dialect constructs such as `TOP`, `LIMIT`, `ILIKE`, PostgreSQL casts, and incompatible date functions.
 - One automatic repair attempt: validator errors are returned to the model, and the corrected result is validated again.
@@ -89,11 +90,11 @@ The checks reduce syntax and schema hallucinations but cannot prove that a query
 
 ### Installer
 
-Build or download `QueryGuard-Setup-0.3.1.exe` and run it normally. The installer:
+Download [QueryGuard 0.3.2 for Windows x64](https://github.com/Mixlazer/QueryGuard/releases/download/v0.3.2/QueryGuard-Setup-0.3.2.exe) or build the installer locally. Run it to complete these steps.
 
 1. installs QueryGuard for the current user;
 2. downloads the official Ollama Windows installer when Ollama is absent, verifies its Authenticode publisher, and only then runs it;
-3. downloads `qwen3.5:4b` unless setup is started with `/SKIPMODEL=1`.
+3. downloads `qwen3.5:4b` if the model is missing and setup was started without `/SKIPMODEL=1`.
 
 If Ollama is already installed, QueryGuard uses the existing local service. Missing models can be downloaded from the model selector.
 
@@ -124,12 +125,18 @@ The complete build script runs the validator checks, publishes a self-contained 
 Outputs:
 
 - `dist\QueryGuard\QueryGuard.exe` — self-contained application;
-- `installer-output\QueryGuard-Setup-0.3.1.exe` — installer.
+- `installer-output\QueryGuard-Setup-0.3.2.exe` — installer.
 
 Run only the lightweight validation checks:
 
 ```powershell
 dotnet run --project .\QueryGuard.Checks\QueryGuard.Checks.csproj -c Release
+```
+
+To run the 210 live tasks, start Ollama with the local model installed. Append `--dialect duckdb` to run just one dialect. The runner prints generated SQL and checks the response format, validator findings and expected SQL terms. It never executes SQL. See [the audit](AUDIT.md) for execution tests and limitations.
+
+```powershell
+dotnet run --project .\QueryGuard.Checks -c Release -- --ollama qwen3.5:4b
 ```
 
 ## Project structure
@@ -190,7 +197,8 @@ QueryGuard не подключается к рабочей базе данных
 - Самостоятельный промпт-контракт для каждого поддерживаемого диалекта SQL.
 - Структурированный JSON-ответ и детерминированные параметры генерации.
 - Построение AST в синтаксисе выбранной СУБД.
-- Сверка таблиц, псевдонимов и квалифицированных имён столбцов с DDL-схемой.
+- Проверка таблиц и столбцов в каждом SELECT с учётом псевдонимов, подзапросов, CTE и неоднозначных имён.
+- Отмена генерации и загрузки модели. При смене модели и редактировании входных данных приложение убирает устаревший SQL.
 - Безопасный режим, допускающий один `SELECT`/CTE и дополнительно блокирующий `SELECT INTO`, вложенные изменения, файловые, сетевые и внешние источники данных.
 - Обнаружение смешанного синтаксиса: например, `TOP`, `LIMIT`, `ILIKE`, PostgreSQL-приведения типов и несовместимые функции дат.
 - Одна автоматическая попытка исправления: найденные ошибки передаются модели, после чего исправленный запрос проверяется заново.
@@ -252,11 +260,11 @@ AST-парсер выбранного диалекта
 
 #### Установщик
 
-Соберите или загрузите `QueryGuard-Setup-0.3.1.exe` и запустите его обычным способом. Установщик:
+Скачайте [QueryGuard 0.3.2 для Windows x64](https://github.com/Mixlazer/QueryGuard/releases/download/v0.3.2/QueryGuard-Setup-0.3.2.exe) или соберите установщик самостоятельно. Запустите его. Установка проходит в три этапа.
 
 1. устанавливает QueryGuard для текущего пользователя;
 2. при отсутствии Ollama загружает официальный установщик для Windows, проверяет издателя Authenticode и лишь затем запускает его;
-3. загружает `qwen3.5:4b`, если установка не запущена с параметром `/SKIPMODEL=1`.
+3. загружает `qwen3.5:4b`, если модель отсутствует и установка запущена без параметра `/SKIPMODEL=1`.
 
 Если Ollama уже установлена, QueryGuard использует существующую локальную службу. Недостающую модель можно загрузить непосредственно из списка моделей.
 
@@ -287,12 +295,18 @@ dotnet run --project .\QueryGuard.WinUI\QueryGuard.WinUI.csproj -p:Platform=x64
 Результаты:
 
 - `dist\QueryGuard\QueryGuard.exe` — автономное приложение;
-- `installer-output\QueryGuard-Setup-0.3.1.exe` — установщик.
+- `installer-output\QueryGuard-Setup-0.3.2.exe` — установщик.
 
 Запуск только лёгких регрессионных проверок:
 
 ```powershell
 dotnet run --project .\QueryGuard.Checks\QueryGuard.Checks.csproj -c Release
+```
+
+Для проверки на 210 задачах запустите Ollama с установленной локальной моделью. Чтобы ограничиться одним диалектом, добавьте к команде, например, `--dialect duckdb`. Тест выводит SQL и проверяет формат ответа, выводы валидатора и наличие ожидаемых элементов запроса. SQL при этом не исполняется. Результаты отдельных испытаний на тестовых данных и ограничения описаны в [отчёте](AUDIT.md).
+
+```powershell
+dotnet run --project .\QueryGuard.Checks -c Release -- --ollama qwen3.5:4b
 ```
 
 ### Структура проекта

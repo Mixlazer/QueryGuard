@@ -14,7 +14,11 @@ public sealed partial class MainWindow : Window
     private readonly OllamaService _ollama = new();
     private string _modelState = "checking";
     private bool _initialized;
-    private bool _hasResult;
+    private ModelResult? _lastAnswer;
+    private bool _lastRepaired;
+    private bool _closed;
+    private int _statusVersion;
+    private CancellationTokenSource? _operation;
 
     public MainWindow()
     {
@@ -39,7 +43,12 @@ public sealed partial class MainWindow : Window
             "    created_at TIMESTAMP,\n    FOREIGN KEY (customer_id) REFERENCES customers(id)\n);";
         _initialized = true;
         ApplyLanguage();
-        Activated += async (_, _) => { if (_modelState == "checking") await RefreshModelStatus(); };
+        Activated += async (_, args) =>
+        {
+            if (args.WindowActivationState != WindowActivationState.Deactivated && _operation == null && _modelState != "ready")
+                await RefreshModelStatus();
+        };
+        Closed += (_, _) => { _closed = true; _operation?.Cancel(); };
     }
 
     private bool English => LanguageBox.SelectedIndex == 1;
@@ -52,7 +61,8 @@ public sealed partial class MainWindow : Window
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         var id = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(hwnd);
         var appWindow = AppWindow.GetFromWindowId(id);
-        appWindow.Resize(new SizeInt32(1360, 900));
+        var area = DisplayArea.GetFromWindowId(id, DisplayAreaFallback.Primary).WorkArea;
+        appWindow.Resize(new SizeInt32(Math.Min(1360, area.Width), Math.Min(900, area.Height)));
         var icon = Path.Combine(AppContext.BaseDirectory, "icon.ico");
         if (File.Exists(icon)) appWindow.SetIcon(icon);
     }
@@ -65,7 +75,7 @@ public sealed partial class MainWindow : Window
 
     private void ApplyLanguage()
     {
-        HeroTitle.Text = T("Текст → проверенный SQL", "Text → verified SQL");
+        HeroTitle.Text = T("Текст → SQL", "Text → SQL");
         HeroSubtitle.Text = T("Локальные модели, строгий диалект и проверка по вашей DDL-схеме", "Local models, strict dialect rules, and validation against your DDL schema");
         LocalDataText.Text = T("Данные остаются на компьютере", "Your data stays on this computer");
         ContextTitle.Text = T("Контекст запроса", "Query context");
@@ -79,18 +89,24 @@ public sealed partial class MainWindow : Window
         QuestionTitle.Text = T("Что нужно получить?", "What should the query return?");
         QuestionBox.PlaceholderText = T("Например: 10 клиентов с наибольшей суммой заказов за последний месяц", "Example: the 10 customers with the highest order total last month");
         ResultTitle.Text = T("Результат", "Result");
-        ResultHint.Text = T("SQL доступен для копирования только после проверок.", "SQL can be copied only after validation.");
-        SqlTitle.Text = T("Проверенный SQL", "Verified SQL");
+        ResultHint.Text = T("Проверяем SQL без выполнения. Сверьте результат с задачей.", "SQL is checked without execution. Review it against your task.");
+        SqlTitle.Text = T("SQL-запрос", "SQL query");
+        CancelButton.Content = T("Отмена", "Cancel");
         SqlBox.PlaceholderText = T("Здесь появится SQL после генерации и проверки", "Generated and validated SQL will appear here");
         CopyButton.Content = T("Копировать SQL", "Copy SQL");
         QualityTitle.Text = T("Контроль качества", "Quality checks");
         ExplanationTitle.Text = T("Как построен запрос", "How the query was built");
         GenerateButtonText.Text = T("Создать и проверить SQL", "Generate and validate SQL");
-        if (!_hasResult)
+        if (_lastAnswer == null)
         {
             ScoreText.Text = T("Ожидание", "Waiting");
             FindingsText.Text = T("Ошибки и предупреждения появятся здесь.", "Errors and warnings will appear here.");
             ExplanationText.Text = T("Краткое объяснение модели появится здесь.", "A short model explanation will appear here.");
+        }
+        else
+        {
+            var report = SqlValidator.Validate(_lastAnswer.Sql, DdlBox.Text.Trim(), SelectedDialect, ReadOnlyToggle.IsOn, English, QuestionBox.Text.Trim());
+            ShowResult(_lastAnswer, report, _lastRepaired, English);
         }
         if (_modelState != "checking" && ModelBox.SelectedItem is ModelOption model) ShowModelState(model, _modelState);
     }
@@ -98,8 +114,9 @@ public sealed partial class MainWindow : Window
     private async Task RefreshModelStatus()
     {
         if (ModelBox.SelectedItem is not ModelOption model) return;
+        var version = ++_statusVersion;
         var state = await _ollama.StatusAsync(model.Id);
-        if (ModelBox.SelectedItem is not ModelOption selected || selected.Id != model.Id) return;
+        if (_closed || version != _statusVersion || ModelBox.SelectedItem is not ModelOption selected || selected.Id != model.Id) return;
         _modelState = state;
         ShowModelState(model, state);
     }
@@ -139,6 +156,8 @@ public sealed partial class MainWindow : Window
     {
         if (_initialized)
         {
+            InvalidateResult();
+            ModelInfoBar.IsOpen = false;
             _modelState = "checking";
             await RefreshModelStatus();
         }
@@ -165,28 +184,53 @@ public sealed partial class MainWindow : Window
 
     private void InvalidateResult()
     {
-        if (!_hasResult) return;
-        CopyButton.IsEnabled = false;
+        if (_lastAnswer == null) return;
+        ClearResult();
         ScoreText.Text = T("Устарел", "Outdated");
         FindingsText.Text = T("Контекст или режим изменён. Создайте запрос заново перед копированием.", "The context or safety mode changed. Generate again before copying.");
     }
 
+    private void ClearResult()
+    {
+        _lastAnswer = null;
+        CopyButton.IsEnabled = false;
+        SqlBox.Text = "";
+        ExplanationText.Text = "";
+    }
+
+    private void Cancel_Click(object sender, RoutedEventArgs e) => _operation?.Cancel();
+
     private async void ModelAction_Click(object sender, RoutedEventArgs e)
     {
+        if (_operation != null) return;
+        if (_modelState != "missing") { await RefreshModelStatus(); return; }
         var model = SelectedModel;
-        if (_modelState == "offline") { await RefreshModelStatus(); return; }
-        SetBusy(true, T("Загружаю модель…", "Downloading model…"));
+        using var operation = new CancellationTokenSource();
+        _operation = operation;
+        SetBusy(true, T("Загрузка…", "Downloading…"));
         try
         {
-            await _ollama.PullAsync(model.Id, English);
-            await RefreshModelStatus();
+            await _ollama.PullAsync(model.Id, English, operation.Token);
+            if (!_closed) await RefreshModelStatus();
         }
-        catch (Exception ex) { ShowError(T("Не удалось загрузить модель", "Model download failed"), ex.Message); }
-        finally { SetBusy(false); }
+        catch (OperationCanceledException) when (operation.IsCancellationRequested)
+        {
+            if (!_closed) await RefreshModelStatus();
+        }
+        catch (Exception ex)
+        {
+            if (!_closed) ShowError(T("Не удалось загрузить модель", "Model download failed"), ex.Message);
+        }
+        finally
+        {
+            _operation = null;
+            if (!_closed) SetBusy(false);
+        }
     }
 
     private async void Generate_Click(object sender, RoutedEventArgs e)
     {
+        if (_operation != null) return;
         var ddl = DdlBox.Text.Trim();
         var question = QuestionBox.Text.Trim();
         var model = SelectedModel;
@@ -204,43 +248,57 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        SetBusy(true, english ? "Checking model…" : "Проверяю модель…");
+        using var operation = new CancellationTokenSource();
+        _operation = operation;
+        ClearResult();
+        ScoreText.Text = T("Ожидание", "Waiting");
+        FindingsText.Text = T("Проверяю доступность модели…", "Checking model availability…");
+        SetBusy(true, T("Проверка…", "Checking…"));
         try
         {
-            _modelState = await _ollama.StatusAsync(model.Id);
+            _modelState = await _ollama.StatusAsync(model.Id, operation.Token);
+            operation.Token.ThrowIfCancellationRequested();
             ShowModelState(model, _modelState);
-            if (_modelState != "ready") return;
-
-            GenerateButtonText.Text = english ? "Generating and validating…" : "Генерирую и проверяю…";
-            _hasResult = false;
-            CopyButton.IsEnabled = false;
-            SqlBox.Text = "";
-            ScoreText.Text = english ? "Validating…" : "Проверка…";
-            FindingsText.Text = english ? "The model is building a query under the selected dialect contract…" : "Модель строит запрос по диалектному контракту…";
-            var answer = await _ollama.GenerateAsync(model.Id, dialect, ddl, question, english);
-            var report = SqlValidator.Validate(answer.Sql, ddl, dialect, readOnly, english);
-            var repaired = false;
-            if (report.Errors.Count > 0)
+            if (_modelState != "ready")
             {
-                var retry = await _ollama.GenerateAsync(model.Id, dialect, ddl, question, english,
-                    report.Sql, report.Errors.Select(x => x.Text).ToList());
-                var retryReport = SqlValidator.Validate(retry.Sql, ddl, dialect, readOnly, english);
-                if (retryReport.Score > report.Score) { answer = retry; report = retryReport; repaired = true; }
+                FindingsText.Text = ModelInfoBar.Message;
+                return;
             }
+
+            GenerateButtonText.Text = T("Генерация…", "Generating…");
+            ScoreText.Text = T("Проверка…", "Validating…");
+            FindingsText.Text = T("Первый запуск модели может занять несколько минут.", "The first model load may take a few minutes.");
+            var (answer, report, repaired) = await _ollama.GenerateAsync(model.Id, dialect, ddl, question, english, readOnly, operation.Token);
+            operation.Token.ThrowIfCancellationRequested();
             ShowResult(answer, report, repaired, english);
+        }
+        catch (OperationCanceledException)
+        {
+            if (_closed) return;
+            ScoreText.Text = operation.IsCancellationRequested ? T("Отменено", "Cancelled") : T("Тайм-аут", "Timed out");
+            FindingsText.Text = operation.IsCancellationRequested
+                ? T("Генерация отменена.", "Generation cancelled.")
+                : T("Ollama не ответила за 5 минут. Повторите запрос или выберите другую модель.", "Ollama did not respond in 5 minutes. Retry or select another model.");
         }
         catch (Exception ex)
         {
-            ShowError(english ? "Generation failed" : "Генерация не завершена", ex.Message);
+            if (!_closed) ShowError(T("Генерация не завершена", "Generation failed"), ex.Message);
         }
-        finally { SetBusy(false); }
+        finally
+        {
+            _operation = null;
+            if (!_closed) SetBusy(false);
+        }
     }
 
     private void ShowResult(ModelResult answer, ValidationReport report, bool repaired, bool english)
     {
-        _hasResult = true;
-        SqlBox.Text = report.Sql;
-        ScoreText.Text = $"{report.Score} / 100";
+        _lastAnswer = answer;
+        _lastRepaired = repaired;
+        var allowed = report.Errors.Count == 0;
+        SqlBox.Text = allowed ? report.Sql : "";
+        ScoreText.Text = !allowed ? T("Отклонён", "Blocked") : report.Findings.Count == 0
+            ? T("Проверен", "Checked") : T("Есть замечания", "Review");
         var lines = new List<string>();
         if (repaired) lines.Add(english ? "↻ The validator feedback improved the first result." : "↻ Первый вариант улучшен по замечаниям валидатора.");
         if (report.Findings.Count == 0) lines.Add(english ? "✓ Syntax, dialect, and identifiers passed all checks." : "✓ Синтаксис, диалект и идентификаторы прошли проверки.");
@@ -248,22 +306,15 @@ public sealed partial class MainWindow : Window
         FindingsText.Text = string.Join("\n", lines);
         ExplanationText.Text = answer.Explanation + (answer.Assumptions.Count > 0
             ? (english ? "\n\nAssumptions: " : "\n\nДопущения: ") + string.Join("; ", answer.Assumptions) : "");
-        CopyButton.IsEnabled = report.Errors.Count == 0;
+        CopyButton.IsEnabled = allowed;
         AnimateResult();
     }
 
     private void ShowError(string title, string message)
     {
-        ModelInfoBar.Title = title;
-        ModelInfoBar.Message = message;
-        ModelInfoBar.Severity = InfoBarSeverity.Error;
-        ModelInfoBar.IsOpen = true;
-        SqlBox.Text = "";
-        FindingsText.Text = "✕ " + message;
-        ExplanationText.Text = "";
+        ClearResult();
+        FindingsText.Text = $"✕ {title}\n{message}";
         ScoreText.Text = T("Ошибка", "Error");
-        CopyButton.IsEnabled = false;
-        _hasResult = false;
     }
 
     private void AnimateResult()
@@ -283,6 +334,8 @@ public sealed partial class MainWindow : Window
 
     private void SetBusy(bool busy, string? text = null)
     {
+        if (busy) _statusVersion++;
+        CancelButton.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         GenerateButton.IsEnabled = !busy;
         ModelActionButton.IsEnabled = !busy;
         LanguageBox.IsEnabled = !busy;
@@ -296,13 +349,22 @@ public sealed partial class MainWindow : Window
         GenerateButtonText.Text = text ?? T("Создать и проверить SQL", "Generate and validate SQL");
     }
 
-    private void Copy_Click(object sender, RoutedEventArgs e)
+    private async void Copy_Click(object sender, RoutedEventArgs e)
     {
-        var package = new DataPackage();
-        package.SetText(SqlBox.Text);
-        Clipboard.SetContent(package);
-        CopyButton.Content = T("Скопировано ✓", "Copied ✓");
-        _ = Task.Delay(1400).ContinueWith(_ => DispatcherQueue.TryEnqueue(() => CopyButton.Content = T("Копировать SQL", "Copy SQL")));
+        if (!CopyButton.IsEnabled || string.IsNullOrWhiteSpace(SqlBox.Text)) return;
+        try
+        {
+            var package = new DataPackage();
+            package.SetText(SqlBox.Text);
+            Clipboard.SetContent(package);
+            CopyButton.Content = T("Скопировано ✓", "Copied ✓");
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            CopyButton.Content = T("Буфер занят. Повторить", "Clipboard busy. Retry");
+        }
+        await Task.Delay(1400);
+        if (!_closed) CopyButton.Content = T("Копировать SQL", "Copy SQL");
     }
 
     private async Task Dialog(string title, string content)
